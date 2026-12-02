@@ -5,8 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:api": "node dev-server.mjs",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:e2e": "node api/_hc/test_e2e.mjs",
+    "test:security": "node api/_hc/test_security_and_sim.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.5.2",
@@ -16,13 +19,18 @@
     "@capacitor/local-notifications": "^8.3.1",
     "@neondatabase/serverless": "^0.9.3",
     "framer-motion": "^11.3.0",
+    "lucide-react": "^1.85.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "uuid": "^14.0.2",
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
     "@vitejs/plugin-react": "^4.3.1",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17",
     "vite": "^5.4.2"
   }
 }

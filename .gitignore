@@ -6,3 +6,5 @@ dist/
 .vercel
 *.log
 *.csv
+.local-pgdata/
+api/.env

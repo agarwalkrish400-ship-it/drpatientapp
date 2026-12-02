@@ -46,9 +46,25 @@ export function isFounder(req) {
   const valid = (process.env.FOUNDER_PASSWORD || '1993').split(',').map(v => v.trim().toLowerCase());
   return valid.includes(pw.trim().toLowerCase());
 }
-export function setCorsHeaders(res) {
-  res.setHeader('Access-Control-Allow-Origin','*');
-  res.setHeader('Access-Control-Allow-Methods','GET,POST,PATCH,DELETE,OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers',
-    'Content-Type,Authorization,x-founder-password');
+export function setCorsHeaders(res, req) {
+  const allowed = (process.env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const origin = req?.headers?.origin;
+  if (allowed.length > 0 && origin) {
+    if (allowed.includes(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+    }
+  } else {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+  }
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS');
+  res.setHeader(
+    'Access-Control-Allow-Headers',
+    'Content-Type,Authorization,x-founder-password,x-razorpay-signature,x-hub-signature-256'
+  );
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
 }

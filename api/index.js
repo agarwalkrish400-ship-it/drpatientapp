@@ -29,6 +29,7 @@ import ocrHandler from './_routes/ocr.js';
 import uploadHandler from './_routes/upload.js';
 import leaderboardHandler from './_routes/leaderboard.js';
 import schemaHandler from './_routes/schema.js';
+import hcHandler from './_hc/index.js';
 
 function getPathname(req) {
   let p = req.headers['x-matched-path'] || req.headers['x-forwarded-uri'] || req.headers['x-original-uri'] || req.url || '/';
@@ -61,7 +62,7 @@ function hasLocalDb() {
 }
 
 export default async function handler(req, res) {
-  setCorsHeaders(res);
+  setCorsHeaders(res, req);
   if (req.method === 'OPTIONS') return res.status(200).end();
 
   try {
@@ -73,8 +74,13 @@ export default async function handler(req, res) {
     const p = getPathname(req);
     console.log('[API DISPATCH]', req.method, p);
 
+    // Route all Healthcare Operations Platform requests directly (Neon Postgres or PGlite local dev)
+    if (p.startsWith('/api/hc')) {
+      return await hcHandler(req, res, p);
+    }
+
     // If this specific Vercel deployment has not attached the Postgres storage yet,
-    // seamlessly proxy to paymint-krish2.vercel.app where the live DB is connected!
+    // seamlessly proxy legacy Paymint requests to paymint-krish2.vercel.app where the live DB is connected!
     if (!hasLocalDb() && !req.headers.host?.includes('paymint-krish2')) {
       console.log('[API PROXY] Proxying request to live DB backend on paymint-krish2.vercel.app');
       const targetUrl = `https://paymint-krish2.vercel.app${req.url && req.url.startsWith('/api/') ? req.url : p}`;
