@@ -101,6 +101,13 @@ async function runSecurityAndSimulation() {
   console.log('✓ Phase 1: Safe env validation & failed transaction rollback verified');
 
   // ── 2. Security Audit Tests (1–17) ─────────────────────────────────────
+  // Verify bootstrap endpoint locks down permanently once users exist
+  const bsStatus = await callApi('GET', '/api/hc/auth/bootstrap-status');
+  assert.strictEqual(bsStatus.status, 200);
+  assert.strictEqual(bsStatus.data.initialized, true);
+  const bsLocked = await callApi('POST', '/api/hc/auth/bootstrap', { body: { mode: 'demo' } });
+  assert.strictEqual(bsLocked.status, 403, 'Bootstrap must be locked once users exist');
+
   const superLogin = await callApi('POST', '/api/hc/auth/login', {
     body: { email: 'superadmin@clinicos.in', password: 'Clinic@2026' },
   });

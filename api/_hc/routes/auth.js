@@ -14,6 +14,7 @@ import {
   writeAuditLog,
 } from '../auth.js';
 import { isProductionEnv } from '../env.js';
+import { ensureSeedData } from '../seed.js';
 
 async function loadUserContext(sql, userRow) {
   let doctorProfile = null;
@@ -83,6 +84,58 @@ async function loadUserContext(sql, userRow) {
 export default async function authRoutes(req, res, subPath) {
   const { sql } = await getHcDb();
   const ip = getClientIp(req);
+
+  // GET /api/hc/auth/bootstrap-status
+  if (subPath === '/auth/bootstrap-status' && req.method === 'GET') {
+    const [cntRow] = await sql`SELECT COUNT(*) AS cnt FROM hc_users`;
+    const [demoRow] = await sql`SELECT EXISTS(SELECT 1 FROM hc_users WHERE email = 'superadmin@clinicos.in') AS has_demo`;
+    const initialized = Number(cntRow?.cnt || 0) > 0;
+    return res.status(200).json({
+      initialized,
+      demoAvailable: Boolean(demoRow?.has_demo),
+    });
+  }
+
+  // POST /api/hc/auth/bootstrap (strictly one-time only when hc_users has 0 rows)
+  if (subPath === '/auth/bootstrap' && req.method === 'POST') {
+    const rl = checkRateLimit(`bootstrap:${ip}`, 10, 60_000);
+    if (!rl.allowed) return res.status(429).json({ error: 'Too many setup attempts' });
+
+    const [cntRow] = await sql`SELECT COUNT(*) AS cnt FROM hc_users`;
+    if (Number(cntRow?.cnt || 0) > 0) {
+      return res.status(403).json({ error: 'Platform is already initialised. Use normal sign-in.' });
+    }
+
+    const { mode = 'admin', fullName, email, password } = req.body || {};
+    if (mode === 'demo') {
+      const seeded = await ensureSeedData(sql);
+      return res.status(201).json({
+        ok: true,
+        mode: 'demo',
+        message: 'Fictional Mumbai demo clinic & accounts loaded. Password: Clinic@2026',
+        ...seeded,
+      });
+    }
+
+    if (!fullName || !email || !password || String(password).length < 8) {
+      return res.status(400).json({ error: 'fullName, valid email, and password (min 8 chars) are required' });
+    }
+    const cleanEmail = String(email).trim().toLowerCase();
+    const [u] = await sql`
+      INSERT INTO hc_users (email, password_hash, full_name, role, status, verified)
+      VALUES (${cleanEmail}, ${hashPassword(password)}, ${fullName.trim()}, 'super_admin', 'active', TRUE)
+      RETURNING id, email, full_name, role
+    `;
+    await writeAuditLog(sql, {
+      userId: u.id,
+      actorRole: 'super_admin',
+      action: 'BOOTSTRAP_SUPER_ADMIN',
+      entityType: 'hc_user',
+      entityId: u.id,
+      ipAddress: ip,
+    });
+    return res.status(201).json({ ok: true, mode: 'admin', user: u });
+  }
 
   // POST /api/hc/auth/login
   if (subPath === '/auth/login' && req.method === 'POST') {

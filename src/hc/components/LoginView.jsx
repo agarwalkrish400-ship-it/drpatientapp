@@ -23,17 +23,45 @@ export default function LoginView({ doctorSlug, onLoginSuccess, onNavigate }) {
   const [newPassword, setNewPassword] = useState('');
   const [enableMfa, setEnableMfa] = useState(false);
   const [doctorBanner, setDoctorBanner] = useState(null);
+  const [bootstrap, setBootstrap] = useState({ initialized: true, demoAvailable: true });
+  const [setupForm, setSetupForm] = useState({ fullName: '', email: '', password: '' });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
   useEffect(() => {
+    hcFetch('/auth/bootstrap-status', { token: '' })
+      .then((res) => setBootstrap(res))
+      .catch(() => {});
     if (doctorSlug) {
       hcFetch(`/clinic/doctor-by-slug?slug=${encodeURIComponent(doctorSlug)}`)
         .then((res) => setDoctorBanner(res.doctor))
         .catch(() => setDoctorBanner(null));
     }
   }, [doctorSlug]);
+
+  async function runBootstrap(payload) {
+    setError('');
+    setNotice('');
+    setLoading(true);
+    try {
+      const res = await hcFetch('/auth/bootstrap', { method: 'POST', body: payload, token: '' });
+      setBootstrap({ initialized: true, demoAvailable: payload.mode === 'demo' });
+      if (payload.mode === 'demo') {
+        setEmail('superadmin@clinicos.in');
+        setPassword('Clinic@2026');
+        setNotice(res.message || 'Demo clinic loaded. Tap Sign In below.');
+      } else {
+        setEmail(res.user.email);
+        setPassword(payload.password);
+        setNotice(`Super Admin ${res.user.email} created. Sign in below.`);
+      }
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
 
   async function handleLogin(e) {
     e.preventDefault();
@@ -231,6 +259,56 @@ export default function LoginView({ doctorSlug, onLoginSuccess, onNavigate }) {
             </div>
           )}
 
+          {!bootstrap.initialized && (
+            <div className="mb-5 p-4 rounded-xl bg-amber-50 border border-amber-200 space-y-3">
+              <div>
+                <div className="text-xs font-semibold text-amber-900">First-Time Setup Required (Empty Database)</div>
+                <p className="text-[11px] text-amber-800 mt-0.5">
+                  No accounts exist in this database yet. Load the fictional Mumbai demo clinic to test immediately, or create your own Super Admin account.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => runBootstrap({ mode: 'demo' })}
+                className="w-full py-2 px-3 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-medium disabled:opacity-50"
+              >
+                {loading ? 'Initialising...' : 'Load Fictional Mumbai Demo Clinic (Password: Clinic@2026)'}
+              </button>
+              <div className="pt-2 border-t border-amber-200/70 space-y-2">
+                <div className="text-[11px] font-medium text-amber-900">Or create a custom Super Admin:</div>
+                <input
+                  placeholder="Full Name"
+                  value={setupForm.fullName}
+                  onChange={(e) => setSetupForm({ ...setupForm, fullName: e.target.value })}
+                  className="w-full px-3 py-1.5 text-xs rounded-lg border border-amber-300 bg-white"
+                />
+                <input
+                  type="email"
+                  placeholder="Admin Email"
+                  value={setupForm.email}
+                  onChange={(e) => setSetupForm({ ...setupForm, email: e.target.value })}
+                  className="w-full px-3 py-1.5 text-xs rounded-lg border border-amber-300 bg-white"
+                />
+                <input
+                  type="password"
+                  placeholder="Password (min 8 chars)"
+                  value={setupForm.password}
+                  onChange={(e) => setSetupForm({ ...setupForm, password: e.target.value })}
+                  className="w-full px-3 py-1.5 text-xs rounded-lg border border-amber-300 bg-white"
+                />
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => runBootstrap({ mode: 'admin', ...setupForm })}
+                  className="w-full py-1.5 px-3 rounded-lg bg-slate-900 text-white text-xs font-medium disabled:opacity-50"
+                >
+                  Create Custom Super Admin
+                </button>
+              </div>
+            </div>
+          )}
+
           {mode === 'login' && (
             <form onSubmit={handleLogin} className="space-y-4">
               <div>
@@ -375,30 +453,32 @@ export default function LoginView({ doctorSlug, onLoginSuccess, onNavigate }) {
             </form>
           )}
 
-          {/* Quick Fictional Demo Role Selector */}
-          <div className="mt-6 pt-5 border-t border-slate-100">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2.5">
-              <KeyRound className="w-3.5 h-3.5" /> Sandbox Demo Accounts (Password: Clinic@2026)
+          {/* Quick Fictional Demo Role Selector (shown when demo accounts are available or DB not yet initialised) */}
+          {(bootstrap.demoAvailable || !bootstrap.initialized) && (
+            <div className="mt-6 pt-5 border-t border-slate-100">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2.5">
+                <KeyRound className="w-3.5 h-3.5" /> Sandbox Demo Accounts (Password: Clinic@2026)
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {DEMO_ACCOUNTS.map((acc) => (
+                  <button
+                    key={acc.email}
+                    type="button"
+                    onClick={() => {
+                      setEmail(acc.email);
+                      setPassword('Clinic@2026');
+                      setMode('login');
+                      setMfaRequired(false);
+                    }}
+                    className="text-left p-2 rounded-lg border border-slate-200 hover:border-teal-500 hover:bg-teal-50/40 transition"
+                  >
+                    <div className="text-xs font-semibold text-slate-800 truncate">{acc.label}</div>
+                    <div className="text-[11px] text-slate-500 truncate">{acc.role}</div>
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              {DEMO_ACCOUNTS.map((acc) => (
-                <button
-                  key={acc.email}
-                  type="button"
-                  onClick={() => {
-                    setEmail(acc.email);
-                    setPassword('Clinic@2026');
-                    setMode('login');
-                    setMfaRequired(false);
-                  }}
-                  className="text-left p-2 rounded-lg border border-slate-200 hover:border-teal-500 hover:bg-teal-50/40 transition"
-                >
-                  <div className="text-xs font-semibold text-slate-800 truncate">{acc.label}</div>
-                  <div className="text-[11px] text-slate-500 truncate">{acc.role}</div>
-                </button>
-              ))}
-            </div>
-          </div>
+          )}
         </div>
       </div>
     </div>
